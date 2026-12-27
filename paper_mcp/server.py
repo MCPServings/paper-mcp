@@ -25,6 +25,7 @@ from urllib.parse import parse_qs
 import httpx
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
 
 from . import __version__
 from .aggregate import fuse
@@ -106,8 +107,15 @@ _INSTRUCTIONS = (
 )
 
 
+class _PaperMCP(FastMCP):
+    # Clients use these hints to decide whether a call needs the user's
+    # confirmation. A tool is read-only unless it passes its own annotations.
+    def tool(self, *args, annotations: ToolAnnotations | None = None, **kwargs):
+        return super().tool(*args, annotations=annotations or ToolAnnotations(readOnlyHint=True), **kwargs)
+
+
 _TS = TransportSecuritySettings(enable_dns_rebinding_protection=False)
-mcp = FastMCP(
+mcp = _PaperMCP(
     name="paper-search",
     instructions=_INSTRUCTIONS,
     host=HOST,
@@ -643,7 +651,8 @@ async def lint_latex(code: str) -> dict:
         return {"error": str(exc)}
 
 
-@mcp.tool(description="Extract a PDF to clean Markdown/LaTeX text via MinerU "
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False),  # may queue a parsing job
+          description="Extract a PDF to clean Markdown/LaTeX text via MinerU "
           "(great for papers behind no open-access full text — give the user's "
           "PDF and get readable text back). Provide pdf_url (downloaded "
           "server-side, SSRF-guarded) OR pdf_base64. formula/table toggle "
